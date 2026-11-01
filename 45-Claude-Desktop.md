@@ -71,12 +71,16 @@ chat. To confirm and use them:
    **Connectors**. You should see `vw-mcp` with 19 tools.
    (Older layout: **Settings → Developer → Local MCP servers**.)
 3. Ask a question in the chat. Claude calls the ValueBot tools on its own.
-4. If Claude answers from the web instead, force the tools:
+4. If Claude answers from the web instead, do not worry about tool names.
+   Use a plain-language prompt and Claude will pick the right ValueBot tool:
 
-   > Use the vw-mcp tools, not web search. Call `symbol_resolve` then
-   > `facts_timeseries` for Apple revenue for the last 3 fiscal years.
+   > Use ValueBot's SEC filing tools (not web search) to get Apple's
+   > revenue, net margin and diluted shares for the last 3 fiscal years,
+   > and cite each number.
 
-   Naming the tools makes the intended route clearer.
+   If it still uses the web, open **Connectors** (step 2) and read the tool
+   list shown there, then name one tool in your prompt, e.g. "use the
+   `facts_timeseries` tool". You can also turn off web search for that chat.
 
 ## 5. Link a skill (optional, but recommended)
 
@@ -123,6 +127,7 @@ and relaunch.
 - Server never starts: check `~/Library/Logs/Claude/mcp.log` (minimal `PATH`).
 - Placeholders: paste absolute paths only; no `~`.
 - Other servers disappeared: restore backup and merge instead of replacing.
-- Claude answers from web: name the tool or install `grounded-citation`.
+- Claude answers from web: use the plain-language prompt in §4, or install
+  the `grounded-citation` skill.
 
 See [[40-Platforms-Overview]] and [[10-Getting-Started]] for shared setup.
