@@ -1,99 +1,106 @@
-# valuebot on Claude Desktop
+# ValueBot on Claude Desktop
 
-Installs the valuebot stdio MCP server into the **Claude Desktop app**
-(Anthropic). Claude Desktop is an **MCP client only** — it runs the 19 MCP tools
-but does **not** load this repository's `skills/` folder or the six personas.
+Claude Desktop is an **MCP client only**. It runs ValueBot's 19 MCP tools but
+does not load this repo's `skills/` folder or the six personas.
 
-> **Verification status.** Verified on macOS on 2026-10-31:
-> `./install.sh --harness claude-desktop` merged `mcpServers.vw-mcp` into an
-> existing config without disturbing other keys, and the installed
-> `sh <PLUGIN_ROOT>/mcp/run.sh` command completed a full JSON-RPC handshake — 19
-> tools listed, `ping` reporting four `ready` modules. Quit and relaunch the app,
-> then confirm in `~/Library/Logs/Claude/mcp.log`.
+## 1. Capabilities and limits
 
-## Prerequisites
+**Works**
+- All 19 MCP tools (fundamentals, analysis, reports, thesis) plus `ping`,
+  `citation_resolve`, `citation_view`.
+- SEC filings, XBRL facts, ratios, DCF, filing sections/tables, thesis vault.
 
-Set `PLUGIN_ROOT` to the absolute path of the `valuebot` folder and choose a
-writable `PLUGIN_DATA`. Claude Desktop does **not** expand `${VAR}` or `~`, so
-paste **absolute paths** everywhere. It also does **not** run `command` through a
-shell — which is why the launcher is `sh` plus the script path. Run the one-time
-SEC identity setup:
+**Does not work / needs extra steps**
+- Skills are **not** read from disk. You can upload them as `.skill` archives
+  (see §4).
+- No personas/sub-agents (`vw-orchestrator` cannot dispatch specialists).
+- No Agent Plugins package (no "install from directory" flow).
+- No `${VAR}` or `~` expansion; no shell in `command`; minimal `PATH`.
+
+## 2. Prerequisites
+
+- Absolute path to the `valuebot` folder (`PLUGIN_ROOT`).
+- A writable data directory (`PLUGIN_DATA`), shared with other harnesses.
+- SEC identity: run once from the plugin root:
+  ```bash
+  cd <PLUGIN_ROOT>/
+  ./setup.sh example-user@gmail.com
+  ```
+- Python 3.11+ or `uv` reachable on Claude Desktop's minimal `PATH`.
+
+## 3. Install (GUI)
+
+Verified path. Claude Desktop reads one user-global config file.
+
+1. Open **Claude → Settings → Developer → Edit Config** (opens the folder).
+2. Create or edit `claude_desktop_config.json`.
+3. Add the server (replace `<PLUGIN_ROOT>` with the absolute path):
+
+   ```json
+   {
+     "mcpServers": {
+       "vw-mcp": {
+         "command": "sh",
+         "args": ["<PLUGIN_ROOT>/mcp/run.sh"]
+       }
+     }
+   }
+   ```
+   If the file already has keys, **merge** `vw-mcp` into the existing
+   `mcpServers` object — do not overwrite the file.
+4. Save, then fully quit (`⌘Q` on macOS) and relaunch.
+5. Confirm the `vw-mcp` connector shows 19 tools in a new chat.
+6. Verify wiring:
+
+   > Use ping and tell me the module statuses.
+
+   Expect four modules `ready` (`fundamentals`, `analysis`, `reports`,
+   `thesis`).
+
+Optional bundle route (unverified): build `sh mcpb/build.sh`, then
+**Claude → Settings → Extensions → Install extension**. Fall back to the
+manual steps above if it fails.
+
+## 4. Using ValueBot (tools and skills)
+
+Tools work as soon as the server starts — no skill required. Ask a question
+and Claude calls the tools.
+
+**Optional skills** improve tool selection (so Claude prefers ValueBot tools
+over web search). Build and upload:
 
 ```bash
 cd <PLUGIN_ROOT>/
-./setup.sh example-user@gmail.com
+sh skills/build.sh   # writes dist/skills/<skill>.skill
 ```
 
-## Option A — install the bundle (no JSON)
+Then **Settings → Skills → Add skill → Upload skill** and pick the `.skill`
+file. Start with `grounded-citation` and `semantic-report-reading`; add the
+others later. Skills are stored in the app's own storage, not this repo.
 
-Valuebot ships an MCP Bundle (`.mcpb`): download `valuebot-<version>.mcpb` or
-build it (`sh mcpb/build.sh`), then double-click it or use **Claude → Settings →
-Extensions → Install extension**. The installer prompts for the SEC contact email
-and passes it as `SEC_USER_AGENT`. Approve the tools (choose **Always allow**).
+If Claude answers from the web instead of the tools: name the tool explicitly
+(e.g. "call `symbol_resolve` then `facts_timeseries`"), disable web search for
+the chat, or install `grounded-citation`.
 
-> **Verification status.** The bundle manifest and build script are authored
-> against the documented MCP Bundle schema, but the double-click install was
-> **not** exercised against a running Claude Desktop. Treat Option A as
-> unverified and fall back to Option B if installation fails.
+## 5. Demo: try this
 
-## Option B — manual configuration
+1. **Health check**
+   > Use ping and tell me the module statuses.
+2. **Fundamentals**
+   > What was Apple's revenue, net margin and diluted share count for the last
+   > three fiscal years? Cite each number.
+3. **Filing text**
+   > List Apple's recent 10-K filings, then show the revenue-recognition note.
 
-### Where the config lives
+If `identity_not_configured` appears, run `./setup.sh example-user@gmail.com`
+and relaunch.
 
-| Platform | Path |
-|:---|:---|
-| macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
-| Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
+## Troubleshooting (short)
 
-Open it from **Claude menu → Settings → Developer → Edit Config**.
+- No tools: full quit (`⌘Q`) and relaunch; validate JSON (trailing comma
+  breaks the whole file).
+- Server never starts: check `~/Library/Logs/Claude/mcp.log` (minimal `PATH`).
+- Placeholders: paste absolute paths only; no `~`.
+- Other servers disappeared: restore backup and merge instead of replacing.
 
-### Case 1: the file does not exist
-
-```json
-{
-  "mcpServers": {
-    "vw-mcp": {
-      "command": "sh",
-      "args": ["<PLUGIN_ROOT>/mcp/run.sh"]
-    }
-  }
-}
-```
-
-### Case 2: the file exists
-
-Add `vw-mcp` as a sibling inside the existing `mcpServers` object and touch
-nothing else. If the file has no `mcpServers` key (normal for a fresh install),
-add a new `mcpServers` object **alongside** the existing keys. `install.sh`
-handles this; to do it by hand, copy whatever is already in your file verbatim
-and add only the `mcpServers` key.
-
-The `env` block is optional; every setting has a default. For custom paths or
-limits, use the canonical optional configuration from [[40-Platforms-Overview]].
-
-## The `uv` / PATH trap
-
-Claude Desktop launched from Finder/Start menu inherits a **minimal `PATH`** —
-not your shell's. It may not find `uv` in `~/.local/bin` or `/opt/homebrew/bin`.
-`run.sh` falls back to a host-local venv when `uv` is missing, but that still
-needs a Python 3.11+ interpreter; macOS's `/usr/bin/python3` stub is **3.9**,
-below the floor. Either install `uv` on the app's `PATH` or point the config at
-an absolute interpreter path. If the connector appears but the server never
-starts, check the log first.
-
-## What does not carry over
-
-| Part | Status in Claude Desktop |
-|:---|:---|
-| The 19 MCP tools | ✅ Available |
-| The five `skills/` folders | ❌ Not loaded |
-| The six personas | ❌ No sub-agents |
-
-## Troubleshooting
-
-- **`spawn uv ENOENT` / path errors:** replace every `<PLUGIN_ROOT>` /
-  `<PLUGIN_DATA>` placeholder; Claude Desktop does not expand `~`.
-- **Server never starts:** check `~/Library/Logs/Claude/mcp.log` before anything
-  else — the minimal `PATH` is the usual cause.
-- **`identity_not_configured`:** run `./setup.sh example-user@gmail.com` from the
-  plugin root, then relaunch the app.
+See [[40-Platforms-Overview]] and [[10-Getting-Started]] for shared setup.
